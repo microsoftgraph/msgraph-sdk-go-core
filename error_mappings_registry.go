@@ -6,34 +6,22 @@ import (
 	"sync"
 )
 
-var lock = &sync.Mutex{}
-
 type errorRegistry struct {
+	lock     sync.RWMutex
 	registry map[string]abstractions.ErrorMappings
 }
 
-var singleInstance *errorRegistry
-
-// Create a global thread safe singleton for global values
-func getInstance() *errorRegistry {
-	if singleInstance == nil {
-		lock.Lock()
-		defer lock.Unlock()
-		if singleInstance == nil {
-			singleInstance = &errorRegistry{
-				registry: make(map[string]abstractions.ErrorMappings),
-			}
-		}
-	}
-
-	return singleInstance
+// singleInstance is created at package initialization, so it needs no lazy setup
+var singleInstance = &errorRegistry{
+	registry: make(map[string]abstractions.ErrorMappings),
 }
 
 func RegisterError(key string, value abstractions.ErrorMappings) error {
-	single := getInstance()
-	_, found := single.registry[key]
+	singleInstance.lock.Lock()
+	defer singleInstance.lock.Unlock()
+	_, found := singleInstance.registry[key]
 	if !found {
-		single.registry[key] = value
+		singleInstance.registry[key] = value
 		return nil
 	} else {
 		return errors.New("object Factory already register")
@@ -41,10 +29,11 @@ func RegisterError(key string, value abstractions.ErrorMappings) error {
 }
 
 func DeRegisterError(key string) error {
-	single := getInstance()
-	_, found := single.registry[key]
+	singleInstance.lock.Lock()
+	defer singleInstance.lock.Unlock()
+	_, found := singleInstance.registry[key]
 	if found {
-		delete(single.registry, key)
+		delete(singleInstance.registry, key)
 		return nil
 	} else {
 		return errors.New("object Factory does not exist register")
@@ -52,7 +41,8 @@ func DeRegisterError(key string) error {
 }
 
 func GetErrorFactoryFromRegistry(key string) (abstractions.ErrorMappings, bool) {
-	single := getInstance()
-	item, found := single.registry[key]
+	singleInstance.lock.RLock()
+	defer singleInstance.lock.RUnlock()
+	item, found := singleInstance.registry[key]
 	return item, found
 }
